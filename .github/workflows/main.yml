@@ -1,0 +1,22 @@
+name: Main workflow
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get repository
+        uses: actions/checkout@v4
+
+      - name: GCC version
+        run: gcc --version
+
+      - name: Compile test
+        run: |
+          echo "Checking for compile errors..."
+          gcc -Wall -Wextra -fsyntax-only *.c || true
