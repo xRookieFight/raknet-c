@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-#define RAKNET_VERSION "1.0.0"
+#define RAKNET_VERSION "11"
 #define RAKNET_MAX_PACKET_SIZE 1400
 #define RAKNET_DEFAULT_TIMEOUT 10000
 #define RAKNET_MAGIC "\x00\xff\xff\x00\xfe\xfe\xfe\xfe\xfd\xfd\xfd\xfd\x12\x34\x56\x78"
