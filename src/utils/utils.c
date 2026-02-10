@@ -1,6 +1,13 @@
 /*
-* This file is a part of raknet-c. (2026)
-* All rights reserved. (c)
+* This file is a part of raknet-c.
+* All rights reserved. (c) 2026
+*
+* raknet-c is not affiliated with Jenkins Software LLC nor RakNet.
+*
+* It is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
 */
 
 #include "raknet.h"

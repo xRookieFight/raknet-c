@@ -1,9 +1,18 @@
 /*
-* This file is a part of raknet-c. (2026)
-* All rights reserved. (c)
+* This file is a part of raknet-c.
+* All rights reserved. (c) 2026
+*
+* raknet-c is not affiliated with Jenkins Software LLC nor RakNet.
+*
+* It is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
 */
 
 #include "raknet_internal.h"
+#include "raknet_packets.h"
+#include "raknet_handlers.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -15,7 +24,6 @@
 #endif
 
 static void* server_thread(void* arg);
-static void handle_unconnected_ping(RakNetServer* server, struct sockaddr_in* from_addr, uint8_t* buffer, size_t recv_size);
 
 RakNetServer* raknet_server_create(uint16_t port, uint32_t max_clients) {
     RakNetServer* server = (RakNetServer*)malloc(sizeof(RakNetServer));
@@ -153,119 +161,43 @@ static void* server_thread(void* arg) {
     while (server->running) {
         ssize_t recv_size = recvfrom(server->socket_fd, (char*)buffer, sizeof(buffer), 0,
                                      (struct sockaddr*)&client_addr, &addr_len);
-
         if (recv_size > 0) {
-            PacketType type = buffer[0];
+            uint8_t packet_id = buffer[0];
 
-            if (type == PACKET_TYPE_UNCONNECTED_PING) {
-                handle_unconnected_ping(server, &client_addr, buffer, recv_size);
-                continue;
-            }
-
-            pthread_mutex_lock(&server->clients_mutex);
-
-            ClientInfo* client = find_client_by_addr(server, &client_addr);
-
-            if (type == PACKET_TYPE_CONNECT_REQUEST && !client) {
-                client = allocate_client(server, &client_addr);
-                if (client) {
-                    uint8_t response[2] = {PACKET_TYPE_CONNECT_RESPONSE, 1};
-                    sendto(server->socket_fd, (const char*)response, 2, 0,
-                           (struct sockaddr*)&client_addr, addr_len);
+            switch (packet_id) {
+                case ID_UNCONNECTED_PING: {
+                    UnconnectedPing* ping = unconnected_ping_decode(buffer, recv_size);
+                    if (ping) {
+                        handler_unconnected_ping(server, ping, &client_addr);
+                        unconnected_ping_destroy(ping);
+                    }
+                    break;
                 }
-            } else if (client) {
-                client->last_recv_time = raknet_get_time_ms();
-
-                if (type == PACKET_TYPE_DISCONNECT) {
-                    client->connected = 0;
-                    server->client_count--;
-                } else if (type == PACKET_TYPE_USER_DATA) {
-                    queue_push(&server->recv_queue, buffer, recv_size, &client_addr, RELIABILITY_RELIABLE);
+                case ID_OPEN_CONNECTION_REQUEST_1: {
+                    OpenConnectionRequest1* req = open_connection_request1_decode(buffer, recv_size);
+                    if (req) {
+                        handler_open_connection_request1(server, req, &client_addr);
+                        open_connection_request1_destroy(req);
+                    }
+                    break;
                 }
-            }
-
-            pthread_mutex_unlock(&server->clients_mutex);
-        }
-
-        pthread_mutex_lock(&server->clients_mutex);
-        uint64_t current_time = raknet_get_time_ms();
-        for (uint32_t i = 0; i < server->max_clients; i++) {
-            ClientInfo* client = &server->clients[i];
-            if (client->connected &&
-                (current_time - client->last_recv_time) > RAKNET_DEFAULT_TIMEOUT) {
-                client->connected = 0;
-                server->client_count--;
+                case ID_OPEN_CONNECTION_REQUEST_2: {
+                    OpenConnectionRequest2* req = open_connection_request2_decode(buffer, recv_size);
+                    if (req) {
+                        handler_open_connection_request2(server, req, &client_addr);
+                        open_connection_request2_destroy(req);
+                    }
+                    break;
+                }
+                default:
+                    break;
             }
         }
-        pthread_mutex_unlock(&server->clients_mutex);
 
         usleep(1000);
     }
 
     return NULL;
-}
-
-static void handle_unconnected_ping(RakNetServer* server, struct sockaddr_in* from_addr, uint8_t* buffer, size_t recv_size) {
-    pthread_mutex_lock(&server->ad_mutex);
-
-    if (!server->has_advertisement) {
-        pthread_mutex_unlock(&server->ad_mutex);
-        return;
-    }
-
-    if (recv_size < 1 + 8 + RAKNET_MAGIC_SIZE) {
-        pthread_mutex_unlock(&server->ad_mutex);
-        return;
-    }
-
-    if (memcmp(buffer + 1 + 8, RAKNET_MAGIC, RAKNET_MAGIC_SIZE) != 0) {
-        pthread_mutex_unlock(&server->ad_mutex);
-        return;
-    }
-
-    uint8_t response[RAKNET_MAX_PACKET_SIZE];
-    size_t offset = 0;
-
-    response[offset++] = PACKET_TYPE_UNCONNECTED_PONG;
-
-    uint64_t client_time;
-    memcpy(&client_time, buffer + 1, sizeof(uint64_t));
-    memcpy(response + offset, &client_time, sizeof(uint64_t));
-    offset += sizeof(uint64_t);
-
-    memcpy(response + offset, &server->advertisement.server_guid, sizeof(uint64_t));
-    offset += sizeof(uint64_t);
-
-    memcpy(response + offset, RAKNET_MAGIC, RAKNET_MAGIC_SIZE);
-    offset += RAKNET_MAGIC_SIZE;
-
-    char motd_string[1024];
-    snprintf(motd_string, sizeof(motd_string),
-             "MCPE;%s;%d;%s;%d;%d;%llu;%s;%s;%d;%u;%u;",
-             server->advertisement.motd_line1,
-             server->advertisement.protocol_version,
-             server->advertisement.version_name,
-             server->client_count,
-             server->advertisement.max_players,
-             (unsigned long long)server->advertisement.server_guid,
-             server->advertisement.motd_line2,
-             server->advertisement.game_mode,
-             server->advertisement.game_mode_numeric,
-             (unsigned int)server->advertisement.port_v4,
-             (unsigned int)server->advertisement.port_v6);
-
-    uint16_t string_len = (uint16_t)strlen(motd_string);
-    uint16_t string_len_be = htons(string_len);
-    memcpy(response + offset, &string_len_be, sizeof(uint16_t));
-    offset += sizeof(uint16_t);
-
-    memcpy(response + offset, motd_string, string_len);
-    offset += string_len;
-
-    sendto(server->socket_fd, (const char*)response, offset, 0,
-           (struct sockaddr*)from_addr, sizeof(*from_addr));
-
-    pthread_mutex_unlock(&server->ad_mutex);
 }
 
 void raknet_server_set_advertisement(RakNetServer* server, const RakNetAdvertisement* ad) {

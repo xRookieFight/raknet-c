@@ -16,7 +16,22 @@ find_package(Threads REQUIRED)
 
 include_directories(${PROJECT_SOURCE_DIR}/include)
 
-file(GLOB RAKNET_SOURCES "src/*.c")
+set(RAKNET_SOURCES
+        src/client.c
+        src/queue/queue.c
+        src/server.c
+        src/utils/utils.c
+        src/utils/advertisement.c
+        src/packet/unconnected_ping.c
+        src/packet/unconnected_pong.c
+        src/packet/open_connection_request1.c
+        src/packet/open_connection_reply1.c
+        src/packet/open_connection_request2.c
+        src/packet/open_connection_reply2.c
+        src/handler/handler_unconnected_ping.c
+        src/handler/handler_open_connection_request1.c
+        src/handler/handler_open_connection_request2.c
+)
 
 add_library(raknet STATIC ${RAKNET_SOURCES})
 target_link_libraries(raknet PRIVATE Threads::Threads)

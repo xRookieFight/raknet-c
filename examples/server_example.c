@@ -39,8 +39,8 @@ int main(int argc, char* argv[]) {
 
     // RakNet advertisement
     // Shows in motd, query etc.
+    // For more information: https://wiki.bedrock.dev/servers/raknet#unconnected-pongs
 
-    // TODO: Make these information's stored instead of doing hardcoded
     RakNetAdvertisement ad = {0};
 
     strncpy(ad.motd_line1, "raknet-c", sizeof(ad.motd_line1) - 1);
